@@ -1,0 +1,166 @@
+<UserControl x:Class="PingTool.Views.ProtocolStatsCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Padding="14,12">
+        <Border.Style>
+            <Style TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsActiveProtocol}" Value="False">
+                        <Setter Property="Opacity" Value="0.52" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
+
+        <StackPanel>
+            <!-- Card Header: Protocol Badge + Target IP + Status Badge -->
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border Background="{StaticResource AccentLightBrush}"
+                        CornerRadius="4"
+                        Padding="8,2"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ProtocolName}"
+                               Foreground="{StaticResource AccentBrush}"
+                               FontWeight="Bold"
+                               FontSize="12.5" />
+                </Border>
+
+                <TextBox Grid.Column="1"
+                         Text="{Binding TargetAddress, Mode=OneWay}"
+                         IsReadOnly="True"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         Foreground="{StaticResource TextSecondaryBrush}"
+                         FontFamily="Consolas, Microsoft YaHei UI"
+                         FontSize="12.5"
+                         VerticalAlignment="Center"
+                         Margin="8,0"
+                         TextWrapping="NoWrap"
+                         ToolTip="{Binding TargetAddress}" />
+
+                <Border Grid.Column="2" CornerRadius="10" Padding="9,2" VerticalAlignment="Center">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{StaticResource IdleBgBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding StateLevel}" Value="Good">
+                                    <Setter Property="Background" Value="{StaticResource SuccessBgBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StateLevel}" Value="Warn">
+                                    <Setter Property="Background" Value="{StaticResource WarnBgBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StateLevel}" Value="Error">
+                                    <Setter Property="Background" Value="{StaticResource ErrorBgBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding StateBadgeText}" FontSize="11.5" FontWeight="SemiBold">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource IdleTextBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding StateLevel}" Value="Good">
+                                        <Setter Property="Foreground" Value="{StaticResource SuccessTextBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StateLevel}" Value="Warn">
+                                        <Setter Property="Foreground" Value="{StaticResource WarnTextBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StateLevel}" Value="Error">
+                                        <Setter Property="Foreground" Value="{StaticResource ErrorTextBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Border>
+            </Grid>
+
+            <!-- 4 KPI Tiles: Current / Min / Max / Avg -->
+            <UniformGrid Columns="4" Margin="0,0,0,10">
+                <Border Background="{StaticResource SubtleBgBrush}" CornerRadius="6" Padding="6,6" Margin="0,0,4,0">
+                    <StackPanel>
+                        <TextBlock Text="当前延时" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" />
+                        <TextBlock Text="{Binding CurrentRttText}"
+                                   FontFamily="Consolas, Microsoft YaHei UI"
+                                   FontWeight="Bold"
+                                   FontSize="13.5"
+                                   Margin="0,3,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding StateLevel}" Value="Error">
+                                            <Setter Property="Foreground" Value="{StaticResource ErrorTextBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <Border Background="{StaticResource SubtleBgBrush}" CornerRadius="6" Padding="6,6" Margin="2,0">
+                    <StackPanel>
+                        <TextBlock Text="最小延时" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" />
+                        <TextBlock Text="{Binding MinRttText}"
+                                   Foreground="{StaticResource SuccessTextBrush}"
+                                   FontFamily="Consolas, Microsoft YaHei UI"
+                                   FontWeight="Bold"
+                                   FontSize="13.5"
+                                   Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Background="{StaticResource SubtleBgBrush}" CornerRadius="6" Padding="6,6" Margin="2,0">
+                    <StackPanel>
+                        <TextBlock Text="最大延时" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" />
+                        <TextBlock Text="{Binding MaxRttText}"
+                                   Foreground="{StaticResource WarnTextBrush}"
+                                   FontFamily="Consolas, Microsoft YaHei UI"
+                                   FontWeight="Bold"
+                                   FontSize="13.5"
+                                   Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Background="{StaticResource SubtleBgBrush}" CornerRadius="6" Padding="6,6" Margin="4,0,0,0">
+                    <StackPanel>
+                        <TextBlock Text="平均延时" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" />
+                        <TextBlock Text="{Binding AvgRttText}"
+                                   Foreground="{StaticResource AccentBrush}"
+                                   FontFamily="Consolas, Microsoft YaHei UI"
+                                   FontWeight="Bold"
+                                   FontSize="13.5"
+                                   Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- Packet Counter Footer -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding PacketSummaryText}"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           FontSize="12" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <TextBlock Text="丢包率: " Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" />
+                    <TextBlock Text="{Binding LossRateText}"
+                               FontFamily="Consolas, Microsoft YaHei UI"
+                               FontWeight="SemiBold"
+                               FontSize="12"
+                               Foreground="{StaticResource TextPrimaryBrush}" />
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </Border>
+</UserControl>

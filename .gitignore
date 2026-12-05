@@ -1,0 +1,18 @@
+# Build & publish outputs
+bin/
+obj/
+publish/
+
+# Visual Studio / IDE
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.idea/
+
+# Local secrets & environment
+.env
+*.local.json
+*.pem
+*.key

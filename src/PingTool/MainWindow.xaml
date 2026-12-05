@@ -1,0 +1,1053 @@
+<Window x:Class="PingTool.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:PingTool.Views"
+        Title="PingTool - 双栈 Ping 实时统计与主机探测工具"
+        Width="1280"
+        Height="800"
+        MinWidth="1040"
+        MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource AppBgBrush}">
+
+    <Window.Resources>
+        <!-- Reusable ReadOnly Copyable Value TextBox for Host Details -->
+        <Style x:Key="DetailValueTextBoxStyle" TargetType="TextBox">
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Microsoft YaHei UI" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="DetailLabelStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="0,1,8,0" />
+        </Style>
+
+        <Style x:Key="DetailRowBorderStyle" TargetType="Border">
+            <Setter Property="BorderBrush" Value="#EEF2F6" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="0,5" />
+        </Style>
+
+        <Style x:Key="DetailSectionHeaderStyle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="12,10,12,10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="8" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="8" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ==================== TOP WORKSPACE MODE BAR ==================== -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,7">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="PingTool"
+                               FontSize="15"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource AccentBrush}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="双栈 Ping 实时统计与网络报文主机探测"
+                               FontSize="12"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Margin="10,1,0,0"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Workspace Segmented Mode Switcher -->
+                <Border Grid.Column="1"
+                        HorizontalAlignment="Center"
+                        Background="{StaticResource AppBgBrush}"
+                        CornerRadius="7"
+                        Padding="3">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Content="⚡ Ping 监控与单机详情"
+                                     GroupName="WorkspaceTabMode"
+                                     IsChecked="{Binding IsPingTabActive}"
+                                     Style="{StaticResource SegmentedRadioStyle}"
+                                     Padding="16,5" />
+                        <RadioButton Content="🛰 局域网主机探测"
+                                     GroupName="WorkspaceTabMode"
+                                     IsChecked="{Binding IsDiscoveryTabActive}"
+                                     Style="{StaticResource SegmentedRadioStyle}"
+                                     Padding="16,5" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Quick Active Host Counter when Discovery is running -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{StaticResource SuccessBgBrush}"
+                            CornerRadius="8"
+                            Padding="8,2"
+                            Margin="0,0,6,0"
+                            Visibility="{Binding HostDiscovery.IsListening, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="● 报文监听中"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource SuccessTextBrush}" />
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ==================== MAIN WORKSPACE (SHARED LEFT FAVORITES + RIGHT CONTENT) ==================== -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="250" MinWidth="200" MaxWidth="380" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT PANEL: SHARED FAVORITES -->
+            <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Margin="0,0,0,8">
+                        <TextBlock Text="收藏夹 (IP / 域名)"
+                                   FontWeight="SemiBold"
+                                   FontSize="13.5"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock Text="双击立即 Ping"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   FontSize="11"
+                                   Foreground="{StaticResource TextMutedBrush}" />
+                    </Grid>
+
+                    <!-- Search Box -->
+                    <Grid Grid.Row="1" Margin="0,0,0,8">
+                        <TextBox x:Name="FavSearchBox"
+                                 Text="{Binding FavoriteSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource ModernTextBoxStyle}"
+                                 FontSize="12.5"
+                                 Padding="8,4" />
+                        <TextBlock Text="搜索备注或地址..."
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Margin="10,0,0,0"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=FavSearchBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <!-- Favorites ListBox -->
+                    <ListBox Grid.Row="2"
+                             x:Name="FavoritesListBox"
+                             ItemsSource="{Binding FavoritesView}"
+                             SelectedItem="{Binding SelectedFavorite}"
+                             BorderThickness="0"
+                             Background="Transparent"
+                             HorizontalContentAlignment="Stretch"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             MouseDoubleClick="FavoritesListBox_MouseDoubleClick">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0,0,0,6" />
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="ItemBd"
+                                                    Background="{StaticResource SubtleBgBrush}"
+                                                    BorderBrush="{StaticResource CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
+                                                    Padding="10,8">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ItemBd" Property="BorderBrush" Value="#93C5FD" />
+                                                    <Setter TargetName="ItemBd" Property="Background" Value="#F8FAFC" />
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="ItemBd" Property="Background" Value="{StaticResource AccentLightBrush}" />
+                                                    <Setter TargetName="ItemBd" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Text="{Binding Name}"
+                                               FontWeight="SemiBold"
+                                               FontSize="12.5"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               TextTrimming="CharacterEllipsis" />
+
+                                    <Border Grid.Column="1"
+                                            Background="#E2E8F0"
+                                            CornerRadius="4"
+                                            Padding="5,1"
+                                            Margin="6,0,0,0"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding ModeBadge}"
+                                                   FontSize="10.5"
+                                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                                    </Border>
+
+                                    <TextBlock Grid.Row="1"
+                                               Grid.ColumnSpan="2"
+                                               Text="{Binding Host}"
+                                               FontFamily="Consolas, Microsoft YaHei UI"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               Margin="0,3,0,0"
+                                               TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Bottom Favorites Action Bar -->
+                    <Grid Grid.Row="3" Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.25*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="30" />
+                            <ColumnDefinition Width="30" />
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0"
+                                Content="+ 新增"
+                                Command="{Binding AddFavoriteCommand}"
+                                Margin="0,0,3,0"
+                                Padding="4,4"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                        <Button Grid.Column="1"
+                                Content="编辑"
+                                Command="{Binding EditFavoriteCommand}"
+                                Margin="2,0"
+                                Padding="4,4"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                        <Button Grid.Column="2"
+                                Content="删除"
+                                Command="{Binding DeleteFavoriteCommand}"
+                                Margin="2,0"
+                                Padding="4,4"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                        <Button Grid.Column="3"
+                                Content="↑"
+                                Command="{Binding MoveFavoriteUpCommand}"
+                                ToolTip="上移"
+                                Margin="2,0"
+                                Padding="2,4"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                        <Button Grid.Column="4"
+                                Content="↓"
+                                Command="{Binding MoveFavoriteDownCommand}"
+                                ToolTip="下移"
+                                Margin="2,0,0,0"
+                                Padding="2,4"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" Background="Transparent" />
+
+            <!-- RIGHT WORKSPACE SWITCHER: PING MONITOR vs HOST DISCOVERY -->
+            <Grid Grid.Column="2">
+                <!-- TAB 1: PING MONITOR & SINGLE HOST DETAILS -->
+                <Grid Visibility="{Binding IsPingTabActive, Converter={StaticResource BoolToVis}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="10" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- PING CONTROL BAR -->
+                    <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,11">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" MinWidth="200" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Text="目标主机"
+                                           VerticalAlignment="Center"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           FontSize="13"
+                                           Margin="0,0,10,0" />
+
+                                <Grid Grid.Column="1">
+                                    <TextBox x:Name="TargetHostTextBox"
+                                             Text="{Binding TargetHost, UpdateSourceTrigger=PropertyChanged}"
+                                             IsEnabled="{Binding IsNotPinging}"
+                                             Style="{StaticResource ModernTextBoxStyle}"
+                                             FontFamily="Consolas, Microsoft YaHei UI"
+                                             FontSize="13.5"
+                                             Padding="10,6"
+                                             KeyDown="TargetHostTextBox_KeyDown" />
+                                    <TextBlock Text="输入 IPv4 / IPv6 地址或域名（按 Enter 直接开始）"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               FontSize="12"
+                                               Margin="12,0,0,0"
+                                               VerticalAlignment="Center"
+                                               IsHitTestVisible="False">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=TargetHostTextBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+
+                                <Button Grid.Column="2"
+                                        Content="{Binding QuickFavoriteButtonText}"
+                                        Command="{Binding QuickFavoriteCommand}"
+                                        Margin="8,0,0,0"
+                                        Padding="10,6"
+                                        ToolTip="将当前目标加入收藏夹或编辑已收藏项">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsCurrentTargetFavorited}" Value="True">
+                                                    <Setter Property="Foreground" Value="#D97706" />
+                                                    <Setter Property="BorderBrush" Value="#FCD34D" />
+                                                    <Setter Property="Background" Value="#FFFBEB" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+
+                                <!-- Protocol Mode Segmented Selector -->
+                                <Border Grid.Column="3"
+                                        Background="{StaticResource AppBgBrush}"
+                                        CornerRadius="7"
+                                        Padding="3"
+                                        Margin="10,0"
+                                        IsEnabled="{Binding IsNotPinging}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton Content="IPv4"
+                                                     GroupName="TopProtocolMode"
+                                                     IsChecked="{Binding IsModeIpv4}"
+                                                     Style="{StaticResource SegmentedRadioStyle}" />
+                                        <RadioButton Content="IPv6"
+                                                     GroupName="TopProtocolMode"
+                                                     IsChecked="{Binding IsModeIpv6}"
+                                                     Style="{StaticResource SegmentedRadioStyle}" />
+                                        <RadioButton Content="双栈"
+                                                     GroupName="TopProtocolMode"
+                                                     IsChecked="{Binding IsModeBoth}"
+                                                     Style="{StaticResource SegmentedRadioStyle}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Start / Stop Ping Button -->
+                                <Button Grid.Column="4"
+                                        Content="{Binding PingActionButtonText}"
+                                        Command="{Binding TogglePingCommand}"
+                                        MinWidth="112"
+                                        Margin="0,0,8,0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPinging}" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource DangerBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+
+                                <!-- Host Info Query Only Button -->
+                                <Button Grid.Column="5"
+                                        Content="查询主机详情"
+                                        Command="{Binding InspectHostCommand}"
+                                        Padding="11,6"
+                                        ToolTip="不启动持续 Ping，立即刷新右侧 DNS、MAC、协议指纹、归属地与端口连通性"
+                                        Style="{StaticResource SecondaryButtonStyle}" />
+                            </Grid>
+
+                            <!-- Row 2: Ping Options + Quick Log Actions -->
+                            <Grid Margin="0,9,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsNotPinging}">
+                                    <TextBlock Text="间隔(ms):" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,0,5,0" />
+                                    <TextBox Text="{Binding IntervalMs, UpdateSourceTrigger=LostFocus}" Width="58" Style="{StaticResource ModernTextBoxStyle}" Padding="6,3" FontFamily="Consolas" />
+
+                                    <TextBlock Text="超时(ms):" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="10,0,5,0" />
+                                    <TextBox Text="{Binding TimeoutMs, UpdateSourceTrigger=LostFocus}" Width="58" Style="{StaticResource ModernTextBoxStyle}" Padding="6,3" FontFamily="Consolas" />
+
+                                    <TextBlock Text="包长(B):" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="10,0,5,0" />
+                                    <TextBox Text="{Binding BufferSize, UpdateSourceTrigger=LostFocus}" Width="52" Style="{StaticResource ModernTextBoxStyle}" Padding="6,3" FontFamily="Consolas" />
+
+                                    <TextBlock Text="次数(0=持续):" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="10,0,5,0" />
+                                    <TextBox Text="{Binding PingCount, UpdateSourceTrigger=LostFocus}" Width="48" Style="{StaticResource ModernTextBoxStyle}" Padding="6,3" FontFamily="Consolas" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <CheckBox Content="自动滚动"
+                                              IsChecked="{Binding AutoScrollLog}"
+                                              VerticalAlignment="Center"
+                                              Foreground="{StaticResource TextSecondaryBrush}"
+                                              FontSize="12"
+                                              Margin="0,0,10,0" />
+                                    <Button Content="复制摘要"
+                                            Command="{Binding CopySummaryCommand}"
+                                            Padding="9,3"
+                                            Margin="0,0,6,0"
+                                            Style="{StaticResource SecondaryButtonStyle}" />
+                                    <Button Content="重置统计"
+                                            Command="{Binding ResetStatsCommand}"
+                                            Padding="9,3"
+                                            Style="{StaticResource SecondaryButtonStyle}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- PING CENTER + RIGHT HOST DETAIL COLUMNS -->
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="380" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="345" MinWidth="270" MaxWidth="480" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- CENTER PANEL: DUAL-STACK STATS + LIVE PING LOG -->
+                        <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="10" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Independent IPv4 & IPv6 Real-time Stat Cards -->
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <views:ProtocolStatsCard Grid.Column="0" DataContext="{Binding Ipv4Stats}" />
+                    <views:ProtocolStatsCard Grid.Column="2" DataContext="{Binding Ipv6Stats}" />
+                </Grid>
+
+                <!-- Real-time Reply Log DataGrid -->
+                <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="1" ClipToBounds="True">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Border Background="{StaticResource SubtleBgBrush}"
+                                BorderBrush="{StaticResource CardBorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="12,8">
+                            <Grid>
+                                <TextBlock Text="实时 Ping 响应日志"
+                                           FontWeight="SemiBold"
+                                           FontSize="13"
+                                           Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="保留最近 1000 条逐包记录（上方统计卡片累计全部历史包数）"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Center"
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource TextMutedBrush}" />
+                            </Grid>
+                        </Border>
+
+                        <DataGrid Grid.Row="1"
+                                  x:Name="ReplyLogDataGrid"
+                                  ItemsSource="{Binding ReplyLogs}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  HeadersVisibility="Column"
+                                  GridLinesVisibility="All"
+                                  HorizontalGridLinesBrush="#F1F5F9"
+                                  VerticalGridLinesBrush="#EEF2F6"
+                                  Background="#FFFFFF"
+                                  BorderThickness="0"
+                                  RowBackground="#FFFFFF"
+                                  AlternatingRowBackground="#FAFBFD"
+                                  FontFamily="Consolas, Microsoft YaHei UI"
+                                  FontSize="12.5"
+                                  SelectionMode="Extended"
+                                  CanUserResizeRows="False"
+                                  RowHeight="28">
+                            <DataGrid.ColumnHeaderStyle>
+                                <Style TargetType="DataGridColumnHeader">
+                                    <Setter Property="Background" Value="#F8FAFC" />
+                                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                    <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
+                                    <Setter Property="FontSize" Value="12" />
+                                    <Setter Property="Padding" Value="10,6" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+                                    <Setter Property="BorderThickness" Value="0,0,1,1" />
+                                </Style>
+                            </DataGrid.ColumnHeaderStyle>
+
+                            <DataGrid.CellStyle>
+                                <Style TargetType="DataGridCell">
+                                    <Setter Property="BorderThickness" Value="0" />
+                                    <Setter Property="Padding" Value="8,0" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="DataGridCell">
+                                                <Border Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                                                    <ContentPresenter VerticalAlignment="Center" />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter Property="Background" Value="#EFF6FF" />
+                                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.CellStyle>
+
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSuccess}" Value="False">
+                                            <Setter Property="Foreground" Value="{StaticResource ErrorTextBrush}" />
+                                            <Setter Property="Background" Value="#FEF2F2" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="#" Binding="{Binding Sequence}" Width="48" />
+                                <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="120" />
+                                <DataGridTextColumn Header="协议" Binding="{Binding ProtocolText}" Width="60" />
+                                <DataGridTextColumn Header="目标 IP" Binding="{Binding TargetIp}" Width="*" MinWidth="130" />
+                                <DataGridTextColumn Header="字节" Binding="{Binding Bytes}" Width="56" />
+                                <DataGridTextColumn Header="延时" Binding="{Binding RttText}" Width="82" />
+                                <DataGridTextColumn Header="TTL" Binding="{Binding TtlText}" Width="52" />
+                                <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="116" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" Background="Transparent" />
+
+            <!-- RIGHT PANEL: HOST DETAILS + PORT PROBE -->
+            <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Header -->
+                    <Grid Margin="0,0,0,10">
+                        <TextBlock Text="IP 主机详细信息"
+                                   FontWeight="SemiBold"
+                                   FontSize="13.5"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                        <Border HorizontalAlignment="Right"
+                                Background="{StaticResource AccentLightBrush}"
+                                CornerRadius="8"
+                                Padding="8,2"
+                                Visibility="{Binding IsInspectingHost, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="探测中..."
+                                       Foreground="{StaticResource AccentBrush}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold" />
+                        </Border>
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                        <StackPanel>
+                            <!-- Section 1: DNS & Address Classification -->
+                            <Border Background="{StaticResource SubtleBgBrush}"
+                                    BorderBrush="{StaticResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="10,9"
+                                    Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="DNS 与地址属性" Style="{StaticResource DetailSectionHeaderStyle}" />
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="输入目标" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailInputHost, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" FontWeight="SemiBold" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="反向 PTR" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailCanonicalHost, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="IPv4 (A)" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailIpv4Text, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                            <Button Grid.Column="2" Content="复制" Command="{Binding CopyIpv4Command}" Padding="6,1" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Top" Style="{StaticResource SecondaryButtonStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="IPv6 (AAAA)" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailIpv6Text, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                            <Button Grid.Column="2" Content="复制" Command="{Binding CopyIpv6Command}" Padding="6,1" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Top" Style="{StaticResource SecondaryButtonStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Grid Margin="0,5,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="74" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="地址类型" Style="{StaticResource DetailLabelStyle}" />
+                                        <TextBox Grid.Column="1" Text="{Binding DetailIpCategory, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Section 2: Protocol Fingerprint & Link Layer -->
+                            <Border Background="{StaticResource SubtleBgBrush}"
+                                    BorderBrush="{StaticResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="10,9"
+                                    Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="协议指纹与链路信息" Style="{StaticResource DetailSectionHeaderStyle}" />
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="系统推断" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailOsFingerprint, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" FontWeight="SemiBold" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="服务 Banner" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailBannerText, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="MAC 地址" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailMacAddress, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="设备厂商" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailMacVendor, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="NetBIOS" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailNetBiosSummary, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Grid Margin="0,5,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="74" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="本机出口" Style="{StaticResource DetailLabelStyle}" />
+                                        <TextBox Grid.Column="1" Text="{Binding DetailOutboundInterface, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Section 3: Public GeoIP / ISP / ASN -->
+                            <Border Background="{StaticResource SubtleBgBrush}"
+                                    BorderBrush="{StaticResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="10,9"
+                                    Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="公网归属地 (GeoIP)" Style="{StaticResource DetailSectionHeaderStyle}" />
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="国家 / 地区" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailGeoCountry, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="省州 / 城市" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailGeoRegionCity, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="运营商 ISP" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailGeoIsp, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="所属机构" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailGeoOrg, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Style="{StaticResource DetailRowBorderStyle}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="ASN 编号" Style="{StaticResource DetailLabelStyle}" />
+                                            <TextBox Grid.Column="1" Text="{Binding DetailGeoAsn, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Grid Margin="0,5,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="74" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="时区" Style="{StaticResource DetailLabelStyle}" />
+                                        <TextBox Grid.Column="1" Text="{Binding DetailGeoTimezone, Mode=OneWay}" Style="{StaticResource DetailValueTextBoxStyle}" />
+                                    </Grid>
+
+                                    <TextBlock Text="{Binding DetailGeoNote}"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Section 3: Configurable TCP Port Connectivity -->
+                            <Border Background="{StaticResource SubtleBgBrush}"
+                                    BorderBrush="{StaticResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="10,9">
+                                <StackPanel>
+                                    <TextBlock Text="常见 TCP 端口连通性探测"
+                                               FontWeight="SemiBold"
+                                               FontSize="12.5"
+                                               Foreground="{StaticResource AccentBrush}"
+                                               Margin="0,0,0,6" />
+
+                                    <TextBlock Text="探测端口列表（逗号或空格分隔）"
+                                               Style="{StaticResource DetailLabelStyle}"
+                                               Margin="0,0,0,4" />
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="6" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding PortListText, UpdateSourceTrigger=PropertyChanged}"
+                                                 Style="{StaticResource ModernTextBoxStyle}"
+                                                 FontFamily="Consolas"
+                                                 FontSize="12"
+                                                 Padding="7,4"
+                                                 KeyDown="PortListTextBox_KeyDown" />
+                                        <Button Grid.Column="2"
+                                                Content="扫描"
+                                                Command="{Binding RescanPortsCommand}"
+                                                Padding="10,4"
+                                                Style="{StaticResource SecondaryButtonStyle}" />
+                                    </Grid>
+
+                                    <ItemsControl ItemsSource="{Binding PortProbeResults}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#FFFFFF"
+                                                        BorderBrush="{StaticResource CardBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="5"
+                                                        Padding="8,5"
+                                                        Margin="0,0,0,5">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <TextBlock Text="{Binding PortHeader}"
+                                                                   FontFamily="Consolas, Microsoft YaHei UI"
+                                                                   FontSize="12"
+                                                                   FontWeight="Medium"
+                                                                   VerticalAlignment="Center"
+                                                                   Foreground="{StaticResource TextPrimaryBrush}" />
+
+                                                        <Border Grid.Column="1"
+                                                                CornerRadius="4"
+                                                                Padding="7,2">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="#F1F5F9" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                                                                            <Setter Property="Background" Value="{StaticResource SuccessBgBrush}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <TextBlock Text="{Binding ResultBadge}"
+                                                                       FontFamily="Consolas, Microsoft YaHei UI"
+                                                                       FontSize="11.5"
+                                                                       FontWeight="SemiBold">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                                                                                <Setter Property="Foreground" Value="{StaticResource SuccessTextBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </Border>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- TAB 2: LAN HOST DISCOVERY VIEW -->
+                <views:HostDiscoveryView DataContext="{Binding HostDiscovery}"
+                                         Visibility="{Binding DataContext.IsDiscoveryTabActive, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
+            </Grid>
+        </Grid>
+
+        <!-- ==================== BOTTOM GLOBAL STATUS BAR ==================== -->
+        <Border Grid.Row="4" Style="{StaticResource CardBorderStyle}" Padding="12,6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Live Global Status Message -->
+                <TextBlock Grid.Column="0"
+                           Text="{Binding GlobalFooterStatusText}"
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           FontSize="12"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding GlobalFooterStatusText}" />
+
+                <!-- Right: Probe Mode Status Badge & Switcher (Standard vs Enhanced) -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Text="探测引擎:"
+                               VerticalAlignment="Center"
+                               FontSize="11.5"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               Margin="0,0,6,0" />
+
+                    <!-- Active Mode Status Pill -->
+                    <Border CornerRadius="6"
+                            Padding="9,3"
+                            Margin="0,0,8,0"
+                            ToolTip="{Binding HostDiscovery.ProbeModeDetailTooltip}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{StaticResource AccentLightBrush}" />
+                                <Setter Property="BorderBrush" Value="#BFDBFE" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HostDiscovery.IsEnhancedProbeActive}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource SuccessBgBrush}" />
+                                        <Setter Property="BorderBrush" Value="#86EFAC" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HostDiscovery.IsEnhancedProbeActive}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource SuccessTextBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding HostDiscovery.ProbeModeBadgeText}"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HostDiscovery.IsEnhancedProbeActive}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource SuccessTextBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- One-Click Toggle Button for Standard / Enhanced Probe Mode -->
+                    <Button Command="{Binding HostDiscovery.ToggleProbeModeCommand}"
+                            Content="{Binding HostDiscovery.ProbeModeSwitchHint}"
+                            ToolTip="{Binding HostDiscovery.ProbeModeDetailTooltip}"
+                            Padding="8,2"
+                            FontSize="11.5"
+                            Style="{StaticResource SecondaryButtonStyle}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

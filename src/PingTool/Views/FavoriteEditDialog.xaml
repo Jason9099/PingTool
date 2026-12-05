@@ -1,0 +1,72 @@
+<Window x:Class="PingTool.Views.FavoriteEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="收藏项设置"
+        Width="400"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource CardBgBrush}">
+    <StackPanel Margin="20,18">
+        <TextBlock Text="备注名称"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   FontSize="12.5"
+                   Margin="0,0,0,5" />
+        <TextBox x:Name="NameTextBox"
+                 Style="{StaticResource ModernTextBoxStyle}"
+                 Margin="0,0,0,12" />
+
+        <TextBlock Text="IP 地址或域名 *"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   FontSize="12.5"
+                   Margin="0,0,0,5" />
+        <TextBox x:Name="HostTextBox"
+                 Style="{StaticResource ModernTextBoxStyle}"
+                 FontFamily="Consolas, Microsoft YaHei UI"
+                 Margin="0,0,0,12" />
+
+        <TextBlock Text="默认协议栈偏好"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   FontSize="12.5"
+                   Margin="0,0,0,6" />
+        <Border Background="{StaticResource AppBgBrush}"
+                CornerRadius="6"
+                Padding="3"
+                Margin="0,0,0,18">
+            <UniformGrid Columns="3">
+                <RadioButton x:Name="ModeV4Radio"
+                             Content="IPv4"
+                             GroupName="DialogModeGroup"
+                             Style="{StaticResource SegmentedRadioStyle}" />
+                <RadioButton x:Name="ModeV6Radio"
+                             Content="IPv6"
+                             GroupName="DialogModeGroup"
+                             Style="{StaticResource SegmentedRadioStyle}" />
+                <RadioButton x:Name="ModeBothRadio"
+                             Content="双栈(两者)"
+                             GroupName="DialogModeGroup"
+                             IsChecked="True"
+                             Style="{StaticResource SegmentedRadioStyle}" />
+            </UniformGrid>
+        </Border>
+
+        <TextBlock x:Name="ValidationHint"
+                   Foreground="{StaticResource ErrorTextBrush}"
+                   FontSize="12"
+                   Visibility="Collapsed"
+                   Margin="0,0,0,12" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="取消"
+                    IsCancel="True"
+                    Width="78"
+                    Margin="0,0,8,0"
+                    Style="{StaticResource SecondaryButtonStyle}" />
+            <Button Content="保存"
+                    IsDefault="True"
+                    Width="86"
+                    Click="SaveButton_Click"
+                    Style="{StaticResource PrimaryButtonStyle}" />
+        </StackPanel>
+    </StackPanel>
+</Window>

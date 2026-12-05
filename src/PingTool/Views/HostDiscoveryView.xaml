@@ -1,0 +1,350 @@
+<UserControl x:Class="PingTool.Views.HostDiscoveryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="10" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="8" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ==================== TOP DISCOVERY CONTROL BAR ==================== -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,12">
+            <StackPanel>
+                <!-- Row 1: Adapter + Target Range + Scan + Listen -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" MinWidth="170" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Text="监听网卡"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               FontSize="12.5"
+                               Margin="0,0,8,0" />
+
+                    <ComboBox Grid.Column="1"
+                              ItemsSource="{Binding Adapters}"
+                              SelectedItem="{Binding SelectedAdapter}"
+                              VerticalContentAlignment="Center"
+                              FontSize="12"
+                              Padding="8,5"
+                              Margin="0,0,10,0" />
+
+                    <TextBlock Grid.Column="2"
+                               Text="扫描网段"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               FontSize="12.5"
+                               Margin="0,0,8,0" />
+
+                    <TextBox Grid.Column="3"
+                             Text="{Binding TargetRangeText, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource ModernTextBoxStyle}"
+                             FontFamily="Consolas, Microsoft YaHei UI"
+                             FontSize="13"
+                             Padding="8,5"
+                             Margin="0,0,10,0"
+                             ToolTip="支持 CIDR（如 192.168.1.0/24）或 IP 区间（如 192.168.1.1-192.168.1.100）" />
+
+                    <Button Grid.Column="4"
+                            Content="{Binding ScanButtonText}"
+                            Command="{Binding ToggleScanCommand}"
+                            MinWidth="126"
+                            Margin="0,0,8,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsScanning}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource DangerBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Grid.Column="5"
+                            Content="{Binding ListenButtonText}"
+                            Command="{Binding ToggleListenCommand}"
+                            MinWidth="126"
+                            Margin="0,0,8,0"
+                            ToolTip="实时捕获局域网内的发现报文（标准模式：mDNS/SSDP/LLMNR/WS-Discovery；增强模式：额外支持 ARP/DHCP/LLDP/PROFINET DCP）">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsListening}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource SuccessBgBrush}" />
+                                        <Setter Property="BorderBrush" Value="#86EFAC" />
+                                        <Setter Property="Foreground" Value="{StaticResource SuccessTextBrush}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Grid.Column="6"
+                            Content="刷新网卡"
+                            Command="{Binding RefreshAdaptersCommand}"
+                            Padding="10,6"
+                            Style="{StaticResource SecondaryButtonStyle}" />
+                </Grid>
+
+                <!-- Row 2: Filter + Counters + Actions -->
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0">
+                        <TextBox x:Name="HostFilterBox"
+                                 Text="{Binding SearchFilterText, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource ModernTextBoxStyle}"
+                                 FontSize="12"
+                                 Padding="8,4" />
+                        <TextBlock Text="过滤 IP / MAC / 厂商 / 主机名 / 协议..."
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   FontSize="11.5"
+                                   Margin="10,0,0,0"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=HostFilterBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0">
+                        <Border Background="{StaticResource AccentLightBrush}" CornerRadius="5" Padding="8,3" Margin="0,0,8,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="在线主机: " FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBlock Text="{Binding TotalHostsCount}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" FontFamily="Consolas" />
+                            </StackPanel>
+                        </Border>
+                        <Border Background="{StaticResource SubtleBgBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" Margin="0,0,12,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="已解析报文: " FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBlock Text="{Binding TotalPacketsCount}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" FontFamily="Consolas" />
+                            </StackPanel>
+                        </Border>
+
+                        <ProgressBar Value="{Binding ScanProgressPercent, Mode=OneWay}"
+                                     Minimum="0"
+                                     Maximum="100"
+                                     Width="120"
+                                     Height="8"
+                                     VerticalAlignment="Center"
+                                     Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}"
+                                     Foreground="{StaticResource AccentBrush}"
+                                     Background="#E2E8F0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <Button Content="深度探测选中"
+                                Command="{Binding DeepProbeSelectedCommand}"
+                                Padding="10,4"
+                                Margin="0,0,6,0"
+                                ToolTip="对选中主机发起 NetBIOS / ICMP / HTTP / SSH / TLS Banner 探测"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                        <Button Content="导出 CSV"
+                                Command="{Binding ExportCsvCommand}"
+                                Padding="10,4"
+                                Margin="0,0,6,0"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                        <Button Content="清空列表"
+                                Command="{Binding ClearResultsCommand}"
+                                Padding="10,4"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- ==================== DISCOVERED HOSTS DATAGRID ==================== -->
+        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="1" ClipToBounds="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Background="{StaticResource SubtleBgBrush}"
+                        BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="12,8">
+                    <Grid>
+                        <TextBlock Text="局域网探测主机列表"
+                                   FontWeight="SemiBold"
+                                   FontSize="13"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock Text="双击主机立即 Ping · 右键可执行查看详情 / 深度探测 / 加入收藏"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextMutedBrush}" />
+                    </Grid>
+                </Border>
+
+                <DataGrid Grid.Row="1"
+                          x:Name="DiscoveredHostsGrid"
+                          ItemsSource="{Binding HostsView}"
+                          SelectedItem="{Binding SelectedHost}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="All"
+                          HorizontalGridLinesBrush="#F1F5F9"
+                          VerticalGridLinesBrush="#EEF2F6"
+                          Background="#FFFFFF"
+                          BorderThickness="0"
+                          RowBackground="#FFFFFF"
+                          AlternatingRowBackground="#FAFBFD"
+                          FontFamily="Consolas, Microsoft YaHei UI"
+                          FontSize="12"
+                          SelectionMode="Single"
+                          CanUserResizeRows="False"
+                          CanUserResizeColumns="True"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          RowHeight="30"
+                          MouseDoubleClick="DiscoveredHostsGrid_MouseDoubleClick">
+                    <DataGrid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="▶ 立即 Ping 该主机" Command="{Binding PingSelectedCommand}" />
+                            <MenuItem Header="🔍 查看主机详情" Command="{Binding InspectSelectedCommand}" />
+                            <MenuItem Header="⚡ 深度报文探测 (NetBIOS / Banner)" Command="{Binding DeepProbeSelectedCommand}" />
+                            <Separator />
+                            <MenuItem Header="★ 加入收藏夹" Command="{Binding FavoriteSelectedCommand}" />
+                            <Separator />
+                            <MenuItem Header="复制 IP 地址" Command="{Binding CopyIpCommand}" />
+                            <MenuItem Header="复制 MAC 地址" Command="{Binding CopyMacCommand}" />
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
+
+                    <DataGrid.ColumnHeaderStyle>
+                        <Style TargetType="DataGridColumnHeader">
+                            <Setter Property="Background" Value="#F8FAFC" />
+                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
+                            <Setter Property="FontSize" Value="12" />
+                            <Setter Property="Padding" Value="10,6" />
+                            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+                            <Setter Property="BorderThickness" Value="0,0,1,1" />
+                        </Style>
+                    </DataGrid.ColumnHeaderStyle>
+
+                    <DataGrid.CellStyle>
+                        <Style TargetType="DataGridCell">
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="Padding" Value="8,0" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="DataGridCell">
+                                        <Border Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                                            <ContentPresenter VerticalAlignment="Center" />
+                                        </Border>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="#EFF6FF" />
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.CellStyle>
+
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="IP 地址" Binding="{Binding IpAddress}" SortMemberPath="IpSortKey" Width="125" FontWeight="SemiBold" />
+                        <DataGridTextColumn Header="MAC 地址" Binding="{Binding MacAddress}" Width="140" />
+                        <DataGridTextColumn Header="设备厂商" Binding="{Binding Vendor}" Width="125" />
+                        <DataGridTextColumn Header="主机名 / 站名" Binding="{Binding HostName}" Width="150" />
+                        <DataGridTextColumn Header="系统 / 设备推断" Binding="{Binding OsGuess}" Width="180" />
+                        <DataGridTextColumn Header="延时 / TTL" Binding="{Binding RttAndTtlText}" Width="110" />
+                        <DataGridTextColumn Header="发现协议" Binding="{Binding ProtocolTagsText}" Width="125" />
+                        <DataGridTextColumn Header="服务 / 报文信息" Binding="{Binding ServicesSummary}" Width="Auto" MinWidth="220">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="ToolTip" Value="{Binding ServicesSummary}" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="最后活跃" Binding="{Binding LastSeenText}" Width="82" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
+
+        <!-- ==================== COLLAPSIBLE LIVE PACKET FEED ==================== -->
+        <Border Grid.Row="4" Style="{StaticResource CardBorderStyle}" Padding="0" ClipToBounds="True">
+            <Expander IsExpanded="{Binding IsPacketFeedExpanded}" BorderThickness="0" Background="Transparent">
+                <Expander.Header>
+                    <StackPanel Orientation="Horizontal" Margin="4,4">
+                        <TextBlock Text="实时网络报文解析流"
+                                   FontWeight="SemiBold"
+                                   FontSize="12.5"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock Text="（保留最近 200 条解析到的协议线索）"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="6,0,0,0" />
+                    </StackPanel>
+                </Expander.Header>
+
+                <DataGrid ItemsSource="{Binding RecentPackets}"
+                          Height="145"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="All"
+                          HorizontalGridLinesBrush="#F1F5F9"
+                          VerticalGridLinesBrush="#EEF2F6"
+                          Background="#FFFFFF"
+                          BorderThickness="0,1,0,0"
+                          BorderBrush="{StaticResource CardBorderBrush}"
+                          FontFamily="Consolas, Microsoft YaHei UI"
+                          FontSize="11.5"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          RowHeight="24">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="时间" Binding="{Binding TimeText}" Width="96" />
+                        <DataGridTextColumn Header="协议" Binding="{Binding ProtocolBadge}" Width="74" FontWeight="SemiBold" />
+                        <DataGridTextColumn Header="来源地址" Binding="{Binding SourceEndpointText}" Width="135" />
+                        <DataGridTextColumn Header="提取的主机信息摘要" Binding="{Binding Summary}" Width="Auto" MinWidth="360">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="ToolTip" Value="{Binding Summary}" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Expander>
+        </Border>
+    </Grid>
+</UserControl>

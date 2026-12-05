@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyTitle>PingTool</AssemblyTitle>
+    <Product>PingTool - 双栈 GUI Ping 与主机探测工具</Product>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+</Project>
