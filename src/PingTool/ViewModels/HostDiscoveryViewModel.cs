@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -5,6 +6,7 @@ using System.Net;
 using System.Text;
 using System.Windows;
 using System.Windows.Data;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using PingTool.Models;
 using PingTool.Services.Discovery;
@@ -18,6 +20,12 @@ public sealed class HostDiscoveryViewModel : ObservableObject
 
     private readonly HostDiscoveryService _discoveryService;
     private readonly Dictionary<string, DiscoveredHost> _hostByKey = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentQueue<HostPacketObservation> _pendingObservations = new();
+    private readonly DispatcherTimer? _uiFlushTimer;
+
+    private int _pendingScanDone;
+    private int _pendingScanTotal;
+    private bool _hasPendingScanProgress;
 
     private CancellationTokenSource? _scanCts;
     private CancellationTokenSource? _listenCts;
@@ -88,6 +96,12 @@ public sealed class HostDiscoveryViewModel : ObservableObject
 
         CopyIpCommand = new RelayCommand(() => CopyToClipboard(SelectedHost?.IpAddress, "IP 地址"), () => SelectedHost is not null && SelectedHost.IpAddress != "-");
         CopyMacCommand = new RelayCommand(() => CopyToClipboard(SelectedHost?.MacAddress, "MAC 地址"), () => SelectedHost is not null && SelectedHost.MacAddress != "-");
+
+        if (Application.Current?.Dispatcher is not null)
+        {
+            _uiFlushTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(120), DispatcherPriority.Background, (_, _) => FlushPendingUpdates(), Application.Current.Dispatcher);
+            _uiFlushTimer.Start();
+        }
 
         RefreshAdapters();
     }
@@ -336,20 +350,24 @@ public sealed class HostDiscoveryViewModel : ObservableObject
 
         try
         {
+            Volatile.Write(ref _pendingScanDone, 0);
+            Volatile.Write(ref _pendingScanTotal, targets.Count);
+            Volatile.Write(ref _hasPendingScanProgress, false);
+
             await _discoveryService.RunActiveScanAsync(
                 SelectedAdapter,
                 targets,
                 IsEnhancedProbeActive,
-                obs => DispatchToUi(() => IngestObservation(obs)),
-                (done, total) => DispatchToUi(() =>
+                obs => _pendingObservations.Enqueue(obs),
+                (done, total) =>
                 {
-                    ScanProgressPercent = total > 0 ? (double)done / total * 100.0 : 100.0;
-                    if (IsScanning)
-                    {
-                        StatusText = $"正在扫描 {TargetRangeText}：{done}/{total}（已发现 {Hosts.Count} 台在线主机）";
-                    }
-                }),
+                    Volatile.Write(ref _pendingScanDone, done);
+                    Volatile.Write(ref _pendingScanTotal, total);
+                    Volatile.Write(ref _hasPendingScanProgress, true);
+                },
                 cts.Token);
+
+            FlushPendingUpdates();
 
             if (!cts.IsCancellationRequested)
             {
@@ -413,7 +431,7 @@ public sealed class HostDiscoveryViewModel : ObservableObject
             await _discoveryService.RunPassiveListenAsync(
                 adapter,
                 wantEnhanced,
-                obs => DispatchToUi(() => IngestObservation(obs)),
+                obs => _pendingObservations.Enqueue(obs),
                 (usingEnhanced, note) => DispatchToUi(() =>
                 {
                     if (wantEnhanced && !usingEnhanced)
@@ -465,9 +483,10 @@ public sealed class HostDiscoveryViewModel : ObservableObject
         {
             await _discoveryService.DeepProbeSingleHostAsync(
                 ip,
-                obs => DispatchToUi(() => IngestObservation(obs)),
+                obs => _pendingObservations.Enqueue(obs),
                 CancellationToken.None);
 
+            FlushPendingUpdates();
             StatusText = $"已完成对 {ip} 的深度报文探测。";
         }
         catch (Exception ex)
@@ -478,6 +497,7 @@ public sealed class HostDiscoveryViewModel : ObservableObject
 
     public void ClearResults()
     {
+        while (_pendingObservations.TryDequeue(out _)) { }
         _hostByKey.Clear();
         Hosts.Clear();
         RecentPackets.Clear();
@@ -490,13 +510,63 @@ public sealed class HostDiscoveryViewModel : ObservableObject
 
     public void ShutDown()
     {
+        _uiFlushTimer?.Stop();
         _scanCts?.Cancel();
         _listenCts?.Cancel();
     }
 
+    public void FlushPendingUpdates()
+    {
+        bool addedAnyHost = false;
+        int processed = 0;
+
+        while (processed < 150 && _pendingObservations.TryDequeue(out var obs))
+        {
+            if (IngestObservationCore(obs))
+            {
+                addedAnyHost = true;
+            }
+            processed++;
+        }
+
+        if (processed > 0)
+        {
+            OnPropertyChanged(nameof(TotalPacketsCount));
+        }
+
+        if (addedAnyHost)
+        {
+            OnPropertyChanged(nameof(TotalHostsCount));
+            RelayCommand.RaiseCanExecuteChanged();
+        }
+
+        if (Volatile.Read(ref _hasPendingScanProgress))
+        {
+            Volatile.Write(ref _hasPendingScanProgress, false);
+            int done = Volatile.Read(ref _pendingScanDone);
+            int total = Volatile.Read(ref _pendingScanTotal);
+            ScanProgressPercent = total > 0 ? (double)done / total * 100.0 : 100.0;
+            if (IsScanning)
+            {
+                StatusText = $"正在扫描 {TargetRangeText}：{done}/{total}（已发现 {Hosts.Count} 台在线主机）";
+            }
+        }
+    }
+
     public void IngestObservation(HostPacketObservation obs)
     {
-        TotalPacketsCount++;
+        bool addedHost = IngestObservationCore(obs);
+        OnPropertyChanged(nameof(TotalPacketsCount));
+        if (addedHost)
+        {
+            OnPropertyChanged(nameof(TotalHostsCount));
+            RelayCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    private bool IngestObservationCore(HostPacketObservation obs)
+    {
+        _totalPacketsCount++;
 
         RecentPackets.Insert(0, obs);
         while (RecentPackets.Count > MaxPacketFeedEntries)
@@ -510,9 +580,10 @@ public sealed class HostDiscoveryViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(key))
         {
-            return;
+            return false;
         }
 
+        bool addedHost = false;
         if (!_hostByKey.TryGetValue(key, out var host))
         {
             // Try merging with an existing MAC-only entry if IP is now known
@@ -529,12 +600,12 @@ public sealed class HostDiscoveryViewModel : ObservableObject
                 host = new DiscoveredHost(key, obs.Timestamp);
                 _hostByKey[key] = host;
                 Hosts.Add(host);
-                OnPropertyChanged(nameof(TotalHostsCount));
-                RelayCommand.RaiseCanExecuteChanged();
+                addedHost = true;
             }
         }
 
         host.Merge(obs);
+        return addedHost;
     }
 
     private async Task RestartListenerAsync()

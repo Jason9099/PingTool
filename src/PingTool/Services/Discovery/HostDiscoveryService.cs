@@ -184,7 +184,7 @@ public sealed class HostDiscoveryService
         return ([], "无法识别的网段格式，支持 192.168.1.0/24、192.168.1.1-192.168.1.50 或单个 IPv4。");
     }
 
-    public async Task RunActiveScanAsync(
+    public Task RunActiveScanAsync(
         NetworkAdapterOption? adapter,
         IReadOnlyList<IPAddress> targets,
         bool useEnhancedNpcap,
@@ -194,43 +194,51 @@ public sealed class HostDiscoveryService
     {
         if (targets.Count == 0)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        // 1. Fire multicast active discovery triggers in background (SSDP, WS-Discovery, mDNS)
-        Task multicastTriggerTask = adapter is not null
-            ? _multicastListener.SendActiveDiscoveryTriggersAsync(adapter.LocalIp, onObservation, cancellationToken)
-            : Task.CompletedTask;
-
-        // 2. If Enhanced Npcap mode is enabled, also broadcast a PROFINET DCP Identify All frame
-        if (useEnhancedNpcap && adapter is not null && adapter.PhysicalAddressBytes.Length == 6)
+        // Run entire scan orchestration on background thread pool so UI thread is never blocked
+        return Task.Run(async () =>
         {
-            byte[] dcpFrame = EthernetFrameParser.BuildProfinetDcpIdentifyAllFrame(adapter.PhysicalAddressBytes);
-            _npcapCapture.TrySendRawFrame(adapter, dcpFrame, out _);
-        }
+            // Snapshot local IPv4 subnets once to avoid thousands of NetworkInterface enumerations
+            var localSubnets = SnapshotLocalIpv4Subnets();
+            var localOwnIps = SnapshotLocalOwnIpv4Map();
 
-        // 3. Scan each target concurrently (ARP + ICMP, then NetBIOS + PTR for live hosts)
-        int completed = 0;
-        int total = targets.Count;
-        using var gate = new SemaphoreSlim(32, 32);
+            // 1. Fire multicast active discovery triggers in background (SSDP, WS-Discovery, mDNS)
+            Task multicastTriggerTask = adapter is not null
+                ? _multicastListener.SendActiveDiscoveryTriggersAsync(adapter.LocalIp, onObservation, cancellationToken)
+                : Task.CompletedTask;
 
-        var scanTasks = targets.Select(async ip =>
-        {
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
+            // 2. If Enhanced Npcap mode is enabled, also broadcast a PROFINET DCP Identify All frame
+            if (useEnhancedNpcap && adapter is not null && adapter.PhysicalAddressBytes.Length == 6)
             {
-                await ProbeTargetHostInScanAsync(ip, onObservation, cancellationToken).ConfigureAwait(false);
+                byte[] dcpFrame = EthernetFrameParser.BuildProfinetDcpIdentifyAllFrame(adapter.PhysicalAddressBytes);
+                _npcapCapture.TrySendRawFrame(adapter, dcpFrame, out _);
             }
-            finally
-            {
-                gate.Release();
-                int done = Interlocked.Increment(ref completed);
-                onProgress(done, total);
-            }
-        });
 
-        await Task.WhenAll(scanTasks).ConfigureAwait(false);
-        await multicastTriggerTask.ConfigureAwait(false);
+            // 3. Scan each target concurrently (ARP + ICMP, then NetBIOS + SNMP + PTR + quick banners for live hosts)
+            int completed = 0;
+            int total = targets.Count;
+            using var gate = new SemaphoreSlim(32, 32);
+
+            var scanTasks = targets.Select(async ip =>
+            {
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await ProbeTargetHostInScanAsync(ip, localSubnets, localOwnIps, onObservation, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    gate.Release();
+                    int done = Interlocked.Increment(ref completed);
+                    onProgress(done, total);
+                }
+            }).ToArray();
+
+            await Task.WhenAll(scanTasks).ConfigureAwait(false);
+            await multicastTriggerTask.ConfigureAwait(false);
+        }, cancellationToken);
     }
 
     public async Task<(bool UsingEnhancedNpcap, string StatusNote)> RunPassiveListenAsync(
@@ -346,18 +354,39 @@ public sealed class HostDiscoveryService
 
     private async Task ProbeTargetHostInScanAsync(
         IPAddress ip,
+        IReadOnlyList<(uint Network, uint Mask)> localSubnets,
+        IReadOnlyDictionary<uint, string> localOwnIps,
         Action<HostPacketObservation> onObservation,
         CancellationToken cancellationToken)
     {
         string ipText = ip.ToString();
+        uint ipVal = Ipv4ToUint(ip);
         bool isAlive = false;
 
         // ARP check (fast L2 discovery for local subnet, detects ping-blocked hosts)
         string? mac = null;
-        if (IpClassifier.IsInLocalIpv4Subnet(ip))
+        if (localOwnIps.TryGetValue(ipVal, out var ownMac))
         {
-            string arpText = await ArpHelper.ResolveMacAddressAsync(ip, cancellationToken).ConfigureAwait(false);
-            mac = MacVendorLookup.NormalizeMac(arpText);
+            mac = ownMac;
+            isAlive = true;
+            string vendor = MacVendorLookup.Lookup(mac);
+            onObservation(new HostPacketObservation(
+                DateTime.Now,
+                PacketSourceProtocol.Arp,
+                ipText,
+                mac,
+                Environment.MachineName,
+                vendor,
+                "Windows (本机)",
+                "本机网卡",
+                null,
+                null,
+                0,
+                $"本机接口: {ipText} -> {mac} ({vendor})"));
+        }
+        else if (IsInAnySubnet(ipVal, localSubnets))
+        {
+            mac = await ArpHelper.ResolveLocalSubnetMacFastAsync(ip, 700, cancellationToken).ConfigureAwait(false);
             if (mac is not null)
             {
                 isAlive = true;
@@ -505,4 +534,74 @@ public sealed class HostDiscoveryService
 
     private static IPAddress UintToIpv4(uint val) =>
         new([(byte)(val >> 24), (byte)(val >> 16), (byte)(val >> 8), (byte)val]);
+
+    private static List<(uint Network, uint Mask)> SnapshotLocalIpv4Subnets()
+    {
+        var list = new List<(uint, uint)>();
+        try
+        {
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != OperationalStatus.Up ||
+                    nic.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                {
+                    continue;
+                }
+
+                foreach (var uni in nic.GetIPProperties().UnicastAddresses)
+                {
+                    if (uni.Address.AddressFamily == AddressFamily.InterNetwork && uni.IPv4Mask is not null)
+                    {
+                        uint mask = Ipv4ToUint(uni.IPv4Mask);
+                        uint net = Ipv4ToUint(uni.Address) & mask;
+                        list.Add((net, mask));
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Ignore
+        }
+        return list;
+    }
+
+    private static Dictionary<uint, string> SnapshotLocalOwnIpv4Map()
+    {
+        var map = new Dictionary<uint, string>();
+        try
+        {
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                byte[] macBytes = nic.GetPhysicalAddress().GetAddressBytes();
+                if (macBytes.Length != 6) continue;
+                string mac = MacVendorLookup.FormatMacBytes(macBytes);
+
+                foreach (var uni in nic.GetIPProperties().UnicastAddresses)
+                {
+                    if (uni.Address.AddressFamily == AddressFamily.InterNetwork)
+                    {
+                        map[Ipv4ToUint(uni.Address)] = mac;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Ignore
+        }
+        return map;
+    }
+
+    private static bool IsInAnySubnet(uint ipVal, IReadOnlyList<(uint Network, uint Mask)> subnets)
+    {
+        for (int i = 0; i < subnets.Count; i++)
+        {
+            if ((ipVal & subnets[i].Mask) == subnets[i].Network)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 }

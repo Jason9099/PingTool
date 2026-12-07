@@ -47,8 +47,34 @@ public static class ArpHelper
         }
 
         var ipv4 = targetIp;
+        return await SendArpWithTimeoutAsync(ipv4, 1800, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Fast path for batch subnet scanning when caller already verified the IPv4 target is on a local subnet.
+    /// Avoids repeatedly enumerating all NetworkInterfaces for every IP address.
+    /// </summary>
+    public static async Task<string?> ResolveLocalSubnetMacFastAsync(
+        IPAddress ipv4,
+        int timeoutMs = 800,
+        CancellationToken cancellationToken = default)
+    {
+        if (ipv4.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(ipv4))
+        {
+            return null;
+        }
+
+        string raw = await SendArpWithTimeoutAsync(ipv4, timeoutMs, cancellationToken).ConfigureAwait(false);
+        return raw.Length == 17 && raw[2] == '-' ? raw : null;
+    }
+
+    private static async Task<string> SendArpWithTimeoutAsync(
+        IPAddress ipv4,
+        int timeoutMs,
+        CancellationToken cancellationToken)
+    {
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(1800));
+        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(timeoutMs));
 
         try
         {
