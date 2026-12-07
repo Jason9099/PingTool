@@ -210,6 +210,108 @@ public sealed class NpcapNativeCapture
         return (true, null);
     }
 
+    /// <summary>
+    /// Opens an Npcap handle with a custom BPF filter, sends one or more raw Ethernet frames on the same handle,
+    /// and invokes <paramref name="onRawFrame"/> for each received frame until <paramref name="onRawFrame"/> returns false
+    /// or the listen window expires.
+    /// </summary>
+    public async Task<(bool Ok, string? ErrorMessage)> ExecuteRawExchangeAsync(
+        NetworkAdapterOption adapter,
+        string bpfFilter,
+        IReadOnlyList<byte[]> framesToSend,
+        int listenWindowMs,
+        Func<ReadOnlySpan<byte>, bool> onRawFrame,
+        CancellationToken cancellationToken)
+    {
+        EnsureLoaded();
+        if (_openLive is null || _nextEx is null || _sendPacket is null || _close is null)
+        {
+            return (false, "未检测到 Npcap 驱动（wpcap.dll），PROFINET DCP 需要安装 Npcap 后使用。");
+        }
+
+        string deviceName = BuildNpcapDeviceName(adapter.InterfaceId);
+        var errBuf = new StringBuilder(256);
+        IntPtr handle = _openLive(deviceName, 1600, 1, 100, errBuf);
+        if (handle == IntPtr.Zero)
+        {
+            string reason = errBuf.Length > 0 ? errBuf.ToString() : "无法打开 Npcap 网卡句柄（请确认已安装 Npcap 且具备权限）";
+            return (false, reason);
+        }
+
+        if (!string.IsNullOrWhiteSpace(bpfFilter) &&
+            _compile is not null && _setFilter is not null && _freeCode is not null)
+        {
+            var fp = new BpfProgram();
+            if (_compile(handle, ref fp, bpfFilter, 1, 0xFFFFFFFF) == 0)
+            {
+                _setFilter(handle, ref fp);
+                _freeCode(ref fp);
+            }
+        }
+
+        string? sendError = null;
+        await Task.Run(() =>
+        {
+            byte[] managedBuffer = new byte[2048];
+            try
+            {
+                for (int i = 0; i < framesToSend.Count; i++)
+                {
+                    var frame = framesToSend[i];
+                    if (_sendPacket(handle, frame, frame.Length) != 0)
+                    {
+                        sendError = "发送二层 PROFINET 原始帧失败";
+                        return;
+                    }
+
+                    if (i + 1 < framesToSend.Count)
+                    {
+                        Thread.Sleep(180);
+                    }
+                }
+
+                var deadline = Environment.TickCount64 + Math.Max(300, listenWindowMs);
+                while (!cancellationToken.IsCancellationRequested && Environment.TickCount64 < deadline)
+                {
+                    int res = _nextEx(handle, out IntPtr headerPtr, out IntPtr dataPtr);
+                    if (res == 0)
+                    {
+                        continue;
+                    }
+
+                    if (res < 0)
+                    {
+                        break;
+                    }
+
+                    if (headerPtr == IntPtr.Zero || dataPtr == IntPtr.Zero)
+                    {
+                        continue;
+                    }
+
+                    var header = Marshal.PtrToStructure<PcapPacketHeader>(headerPtr);
+                    int capLen = (int)Math.Min(header.CapLen, (uint)managedBuffer.Length);
+                    if (capLen < 14)
+                    {
+                        continue;
+                    }
+
+                    Marshal.Copy(dataPtr, managedBuffer, 0, capLen);
+                    if (!onRawFrame(managedBuffer.AsSpan(0, capLen)))
+                    {
+                        break;
+                    }
+                }
+            }
+            finally
+            {
+                _close(handle);
+            }
+        }, CancellationToken.None).ConfigureAwait(false);
+
+        return sendError is null ? (true, null) : (false, sendError);
+    }
+
     private static void EnsureLoaded()
     {
         if (_initialized)

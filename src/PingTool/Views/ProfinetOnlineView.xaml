@@ -1,0 +1,256 @@
+<UserControl x:Class="PingTool.Views.ProfinetOnlineView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="10" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ==================== TOP PROFINET CONTROL BAR ==================== -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,12">
+            <StackPanel>
+                <!-- Row 1: Adapter Selector + Update Accessible Devices + Flash LED + Configure -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" MinWidth="260" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Text="在线接口"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               FontSize="12.5"
+                               Margin="0,0,8,0" />
+
+                    <ComboBox Grid.Column="1"
+                              ItemsSource="{Binding Adapters}"
+                              SelectedItem="{Binding SelectedAdapter}"
+                              VerticalContentAlignment="Center"
+                              FontSize="12"
+                              Padding="8,5"
+                              Margin="0,0,10,0"
+                              ToolTip="支持所有活动二层网卡（含以太网、Wi-Fi 及 TAP-Windows 虚拟网卡），无需同网段 IP" />
+
+                    <Button Grid.Column="2"
+                            Content="{Binding ScanButtonText}"
+                            Command="{Binding ScanDevicesCommand}"
+                            MinWidth="148"
+                            Margin="0,0,8,0"
+                            ToolTip="广播 PROFINET DCP Identify All 帧，发现同一二层网络中的全部西门子/PROFINET PLC、IO 从站、HMI 与交换机（支持跨网段）">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsScanning}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource DangerBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Grid.Column="3"
+                            Content="💡 闪烁 LED"
+                            Command="{Binding FlashLedCommand}"
+                            Padding="11,6"
+                            Margin="0,0,8,0"
+                            ToolTip="向选中设备发送 PROFINET DCP Signal 指令，触发物理设备面板指示灯闪烁以便现场定位"
+                            Style="{StaticResource SecondaryButtonStyle}" />
+
+                    <Button Grid.Column="4"
+                            Content="⚙ 分配 IP / 站名"
+                            Command="{Binding ConfigureDeviceCommand}"
+                            Padding="11,6"
+                            Margin="0,0,8,0"
+                            ToolTip="通过 PROFINET DCP 在线修改选中设备的 IP 地址、子网掩码、默认网关或设备站名"
+                            Style="{StaticResource SecondaryButtonStyle}" />
+
+                    <Button Grid.Column="5"
+                            Content="刷新接口"
+                            Command="{Binding RefreshAdaptersCommand}"
+                            Padding="10,6"
+                            Style="{StaticResource SecondaryButtonStyle}" />
+                </Grid>
+
+                <!-- Row 2: Search Filter + Device Counter + Export / Clear -->
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="260" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0">
+                        <TextBox x:Name="ProfinetFilterBox"
+                                 Text="{Binding SearchFilterText, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource ModernTextBoxStyle}"
+                                 FontSize="12"
+                                 Padding="8,4" />
+                        <TextBlock Text="过滤站名 / IP / MAC / 型号 / 角色..."
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   FontSize="11.5"
+                                   Margin="10,0,0,0"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=ProfinetFilterBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0">
+                        <Border Background="{StaticResource AccentLightBrush}" CornerRadius="5" Padding="8,3" Margin="0,0,10,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="可访问设备: " FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBlock Text="{Binding TotalDevicesCount}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" FontFamily="Consolas" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="二层 PROFINET DCP 直连扫描（支持跨子网与 TAP 虚拟网卡 · 需 Npcap 驱动）"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <Button Content="导出 CSV"
+                                Command="{Binding ExportCsvCommand}"
+                                Padding="10,4"
+                                Margin="0,0,6,0"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                        <Button Content="清空列表"
+                                Command="{Binding ClearCommand}"
+                                Padding="10,4"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- ==================== PROFINET ACCESSIBLE DEVICES TABLE ==================== -->
+        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="1" ClipToBounds="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Background="{StaticResource SubtleBgBrush}"
+                        BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="12,8">
+                    <Grid>
+                        <TextBlock Text="PROFINET 可访问的设备 (Online Access)"
+                                   FontWeight="SemiBold"
+                                   FontSize="13"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock Text="双击设备行立即 Ping · 右键可闪烁 LED / 分配 IP 与站名 / 加入收藏"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextMutedBrush}" />
+                    </Grid>
+                </Border>
+
+                <DataGrid Grid.Row="1"
+                          x:Name="ProfinetDevicesGrid"
+                          ItemsSource="{Binding DevicesView}"
+                          SelectedItem="{Binding SelectedDevice}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="All"
+                          HorizontalGridLinesBrush="#F1F5F9"
+                          VerticalGridLinesBrush="#EEF2F6"
+                          Background="#FFFFFF"
+                          BorderThickness="0"
+                          RowBackground="#FFFFFF"
+                          AlternatingRowBackground="#FAFBFD"
+                          FontFamily="Consolas, Microsoft YaHei UI"
+                          FontSize="12"
+                          SelectionMode="Single"
+                          CanUserResizeRows="False"
+                          CanUserResizeColumns="True"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          RowHeight="30"
+                          MouseDoubleClick="ProfinetDevicesGrid_MouseDoubleClick">
+                    <DataGrid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="💡 闪烁 LED 定位设备" Command="{Binding FlashLedCommand}" />
+                            <MenuItem Header="⚙ 分配 IP 地址 / 修改站名..." Command="{Binding ConfigureDeviceCommand}" />
+                            <Separator />
+                            <MenuItem Header="▶ 立即 Ping 该设备" Command="{Binding PingSelectedCommand}" />
+                            <MenuItem Header="🔍 查看主机详情" Command="{Binding InspectSelectedCommand}" />
+                            <MenuItem Header="★ 加入收藏夹" Command="{Binding FavoriteSelectedCommand}" />
+                            <Separator />
+                            <MenuItem Header="复制 PROFINET 站名" Command="{Binding CopyStationNameCommand}" />
+                            <MenuItem Header="复制 IP 地址" Command="{Binding CopyIpCommand}" />
+                            <MenuItem Header="复制 MAC 地址" Command="{Binding CopyMacCommand}" />
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
+
+                    <DataGrid.ColumnHeaderStyle>
+                        <Style TargetType="DataGridColumnHeader">
+                            <Setter Property="Background" Value="#F8FAFC" />
+                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
+                            <Setter Property="FontSize" Value="12" />
+                            <Setter Property="Padding" Value="10,6" />
+                            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+                            <Setter Property="BorderThickness" Value="0,0,1,1" />
+                        </Style>
+                    </DataGrid.ColumnHeaderStyle>
+
+                    <DataGrid.CellStyle>
+                        <Style TargetType="DataGridCell">
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="Padding" Value="8,0" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="DataGridCell">
+                                        <Border Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                                            <ContentPresenter VerticalAlignment="Center" />
+                                        </Border>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="#EFF6FF" />
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.CellStyle>
+
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="设备角色" Binding="{Binding RoleDisplay}" Width="150" />
+                        <DataGridTextColumn Header="PROFINET 站名" Binding="{Binding StationName}" Width="210" FontWeight="SemiBold" />
+                        <DataGridTextColumn Header="IP 地址" Binding="{Binding IpAddress}" SortMemberPath="IpSortKey" Width="128" FontWeight="SemiBold" />
+                        <DataGridTextColumn Header="子网掩码" Binding="{Binding SubnetMask}" Width="125" />
+                        <DataGridTextColumn Header="默认网关" Binding="{Binding Gateway}" Width="125" />
+                        <DataGridTextColumn Header="MAC 地址" Binding="{Binding MacAddress}" Width="140" />
+                        <DataGridTextColumn Header="设备型号 / 系列" Binding="{Binding DeviceType}" Width="Auto" MinWidth="150" />
+                        <DataGridTextColumn Header="厂商" Binding="{Binding VendorName}" Width="125" />
+                        <DataGridTextColumn Header="IP 状态" Binding="{Binding IpStatusText}" Width="96" />
+                        <DataGridTextColumn Header="Vendor / DeviceID" Binding="{Binding VendorDeviceIdText}" Width="130" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

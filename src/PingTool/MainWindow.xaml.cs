@@ -23,6 +23,7 @@ public partial class MainWindow : Window
         _viewModel.RequestAddFavorite += OnRequestAddFavorite;
         _viewModel.RequestEditFavorite += OnRequestEditFavorite;
         _viewModel.RequestFavoriteFromDiscovery += OnRequestFavoriteFromDiscovery;
+        _viewModel.ProfinetOnline.RequestConfigureDevice += OnRequestConfigureProfinetDevice;
 
         Closed += (_, _) => _viewModel.ShutDown();
     }
@@ -113,6 +114,24 @@ public partial class MainWindow : Window
         if (addDlg.ShowDialog() == true && addDlg.ResultItem is not null)
         {
             _viewModel.AddOrUpdateFavorite(addDlg.ResultItem);
+        }
+    }
+
+    private async void OnRequestConfigureProfinetDevice(NetworkAdapterOption adapter, ProfinetDevice device)
+    {
+        var dlg = new ProfinetConfigDialog(device) { Owner = this };
+        if (dlg.ShowDialog() == true)
+        {
+            await _viewModel.ProfinetOnline.ApplyDeviceConfigurationAsync(
+                adapter,
+                device,
+                dlg.ChangeName,
+                dlg.NewStationName,
+                dlg.ChangeIp,
+                dlg.NewIp,
+                dlg.NewMask,
+                dlg.NewGateway,
+                dlg.Permanent);
         }
     }
 

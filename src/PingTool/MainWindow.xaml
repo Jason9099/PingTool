@@ -83,16 +83,21 @@
                         CornerRadius="7"
                         Padding="3">
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton Content="⚡ Ping 监控与单机详情"
+                        <RadioButton Content="⚡ Ping 监控"
                                      GroupName="WorkspaceTabMode"
                                      IsChecked="{Binding IsPingTabActive}"
                                      Style="{StaticResource SegmentedRadioStyle}"
-                                     Padding="16,5" />
-                        <RadioButton Content="🛰 局域网主机探测"
+                                     Padding="14,5" />
+                        <RadioButton Content="🛰 局域网探测"
                                      GroupName="WorkspaceTabMode"
                                      IsChecked="{Binding IsDiscoveryTabActive}"
                                      Style="{StaticResource SegmentedRadioStyle}"
-                                     Padding="16,5" />
+                                     Padding="14,5" />
+                        <RadioButton Content="🏭 PROFINET 在线访问"
+                                     GroupName="WorkspaceTabMode"
+                                     IsChecked="{Binding IsProfinetTabActive}"
+                                     Style="{StaticResource SegmentedRadioStyle}"
+                                     Padding="14,5" />
                     </StackPanel>
                 </Border>
 
@@ -962,6 +967,10 @@
                 <!-- TAB 2: LAN HOST DISCOVERY VIEW -->
                 <views:HostDiscoveryView DataContext="{Binding HostDiscovery}"
                                          Visibility="{Binding DataContext.IsDiscoveryTabActive, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
+
+                <!-- TAB 3: PROFINET ONLINE ACCESS VIEW -->
+                <views:ProfinetOnlineView DataContext="{Binding ProfinetOnline}"
+                                          Visibility="{Binding DataContext.IsProfinetTabActive, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
             </Grid>
         </Grid>
 

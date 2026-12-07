@@ -31,7 +31,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _autoScrollLog = true;
     private bool _isPinging;
     private bool _isInspectingHost;
-    private bool _isPingTabActive = true;
+    private int _activeTabIndex; // 0=Ping, 1=Discovery, 2=Profinet
     private bool _preferEnhancedProbeMode = true;
     private string _statusMessage = "就绪 — 输入 IP 或域名后点击“开始 Ping”或双击左侧收藏项。";
 
@@ -115,6 +115,29 @@ public sealed class MainViewModel : ObservableObject
             }
         };
 
+        ProfinetOnline = new ProfinetOnlineViewModel();
+        ProfinetOnline.RequestPingHost += host =>
+        {
+            IsPingTabActive = true;
+            if (IsPinging) StopPing();
+            TargetHost = host;
+            _ = StartPingAsync();
+        };
+        ProfinetOnline.RequestInspectHost += host =>
+        {
+            IsPingTabActive = true;
+            TargetHost = host;
+            _ = InspectHostOnlyAsync();
+        };
+        ProfinetOnline.RequestFavoriteHost += (ip, name) => RequestFavoriteFromDiscovery?.Invoke(ip, name);
+        ProfinetOnline.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ProfinetOnlineViewModel.StatusText))
+            {
+                OnPropertyChanged(nameof(GlobalFooterStatusText));
+            }
+        };
+
         TogglePingCommand = new RelayCommand(async () => await TogglePingAsync());
         InspectHostCommand = new RelayCommand(async () => await InspectHostOnlyAsync(), () => !string.IsNullOrWhiteSpace(TargetHost));
         RescanPortsCommand = new RelayCommand(async () => await RescanPortsOnlyAsync(), () => !string.IsNullOrWhiteSpace(TargetHost) && !IsInspectingHost);
@@ -140,6 +163,7 @@ public sealed class MainViewModel : ObservableObject
     public event Action<string, string>? RequestFavoriteFromDiscovery;
 
     public HostDiscoveryViewModel HostDiscovery { get; }
+    public ProfinetOnlineViewModel ProfinetOnline { get; }
     public ProtocolStatsViewModel Ipv4Stats { get; }
     public ProtocolStatsViewModel Ipv6Stats { get; }
 
@@ -291,24 +315,54 @@ public sealed class MainViewModel : ObservableObject
 
     public bool IsPingTabActive
     {
-        get => _isPingTabActive;
+        get => _activeTabIndex == 0;
         set
         {
-            if (SetProperty(ref _isPingTabActive, value))
+            if (value && SetProperty(ref _activeTabIndex, 0))
             {
-                OnPropertyChanged(nameof(IsDiscoveryTabActive));
-                OnPropertyChanged(nameof(GlobalFooterStatusText));
+                NotifyTabPropertiesChanged();
             }
         }
     }
 
     public bool IsDiscoveryTabActive
     {
-        get => !_isPingTabActive;
-        set => IsPingTabActive = !value;
+        get => _activeTabIndex == 1;
+        set
+        {
+            if (value && SetProperty(ref _activeTabIndex, 1))
+            {
+                NotifyTabPropertiesChanged();
+            }
+        }
     }
 
-    public string GlobalFooterStatusText => IsPingTabActive ? StatusMessage : HostDiscovery.StatusText;
+    public bool IsProfinetTabActive
+    {
+        get => _activeTabIndex == 2;
+        set
+        {
+            if (value && SetProperty(ref _activeTabIndex, 2))
+            {
+                NotifyTabPropertiesChanged();
+            }
+        }
+    }
+
+    public string GlobalFooterStatusText => _activeTabIndex switch
+    {
+        0 => StatusMessage,
+        1 => HostDiscovery.StatusText,
+        _ => ProfinetOnline.StatusText
+    };
+
+    private void NotifyTabPropertiesChanged()
+    {
+        OnPropertyChanged(nameof(IsPingTabActive));
+        OnPropertyChanged(nameof(IsDiscoveryTabActive));
+        OnPropertyChanged(nameof(IsProfinetTabActive));
+        OnPropertyChanged(nameof(GlobalFooterStatusText));
+    }
 
     public string FavoriteSearchText
     {
@@ -718,6 +772,7 @@ public sealed class MainViewModel : ObservableObject
         _pingCts?.Cancel();
         _inspectCts?.Cancel();
         HostDiscovery.ShutDown();
+        ProfinetOnline.ShutDown();
         SaveCurrentSettings();
     }
 

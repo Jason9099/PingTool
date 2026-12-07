@@ -355,4 +355,82 @@ public sealed class HostDiscoveryPacketTests
         Assert.Contains("Windows", OsFingerprintAnalyzer.InferFromTcpSyn(128, 64240));
         Assert.Contains("Linux", OsFingerprintAnalyzer.InferFromTcpSyn(64, 29200));
     }
+
+    [Fact]
+    public void ProfinetDcpCodec_EncodesAndDecodesIdentifyFlashSetIpAndSetName()
+    {
+        byte[] srcMac = [0xAA, 0xBB, 0xCC, 0x01, 0x02, 0x03];
+        byte[] plcMac = [0x00, 0x1B, 0x1B, 0x10, 0x20, 0x30];
+
+        // 1. Identify All request
+        byte[] idReq = ProfinetDcpCodec.BuildIdentifyAllFrame(srcMac, 0x12345678);
+        Assert.Equal(60, idReq.Length);
+        Assert.Equal(0x88, idReq[12]);
+        Assert.Equal(0x92, idReq[13]);
+        Assert.Equal(0xFE, idReq[14]);
+        Assert.Equal(0xFE, idReq[15]);
+
+        // 2. Identify Response with NameOfStation, DeviceVendorValue, VendorID/DeviceID, Role=Controller, IP/Mask/GW
+        var blocks = new List<byte>();
+        void AddBlock(byte opt, byte sub, byte[] data)
+        {
+            blocks.Add(opt);
+            blocks.Add(sub);
+            blocks.Add((byte)(data.Length >> 8));
+            blocks.Add((byte)(data.Length & 0xFF));
+            blocks.AddRange(data);
+            if (data.Length % 2 != 0) blocks.Add(0x00);
+        }
+
+        AddBlock(0x02, 0x01, [0x00, 0x00, .. Encoding.ASCII.GetBytes("S7-1500")]);
+        AddBlock(0x02, 0x02, [0x00, 0x00, .. Encoding.ASCII.GetBytes("g2_plc_1")]);
+        AddBlock(0x02, 0x03, [0x00, 0x00, 0x00, 0x2A, 0x01, 0x0E]); // Siemens 0x002A
+        AddBlock(0x02, 0x04, [0x00, 0x00, 0x02, 0x00]); // IO-Controller
+        AddBlock(0x01, 0x02, [0x00, 0x01, 192, 168, 255, 10, 255, 255, 255, 0, 192, 168, 255, 1]);
+
+        var respFrame = new List<byte>();
+        respFrame.AddRange(srcMac);
+        respFrame.AddRange(plcMac);
+        respFrame.AddRange([0x88, 0x92, 0xFE, 0xFF, 0x05, 0x01, 0x12, 0x34, 0x56, 0x78, 0x00, 0x00]);
+        respFrame.Add((byte)(blocks.Count >> 8));
+        respFrame.Add((byte)(blocks.Count & 0xFF));
+        respFrame.AddRange(blocks);
+
+        Assert.True(ProfinetDcpCodec.TryParseIdentifyResponseFrame(respFrame.ToArray(), out var dev));
+        Assert.NotNull(dev);
+        Assert.Equal("g2_plc_1", dev!.StationName);
+        Assert.Equal("S7-1500", dev.DeviceType);
+        Assert.Equal("192.168.255.10", dev.IpAddress);
+        Assert.Equal("255.255.255.0", dev.SubnetMask);
+        Assert.Equal("192.168.255.1", dev.Gateway);
+        Assert.Equal("Siemens AG", dev.VendorName);
+        Assert.Contains("PLC", dev.DeviceRoleText);
+
+        // 3. Flash LED, Set IP, Set StationName frames
+        byte[] flashFrame = ProfinetDcpCodec.BuildFlashLedFrame(srcMac, plcMac, 0x2001);
+        Assert.Equal(60, flashFrame.Length);
+        Assert.Equal(0x05, flashFrame[26]); // Option Control
+        Assert.Equal(0x03, flashFrame[27]); // Suboption Signal
+
+        byte[] setIpFrame = ProfinetDcpCodec.BuildSetIpFrame(srcMac, plcMac, 0x2002, IPAddress.Parse("10.10.66.10"), IPAddress.Parse("255.255.255.0"), IPAddress.Parse("10.10.66.1"), permanent: true);
+        Assert.Equal(0x01, setIpFrame[26]);
+        Assert.Equal(0x02, setIpFrame[27]);
+        Assert.Equal(0x01, setIpFrame[31]); // Permanent qualifier
+
+        byte[] setNameFrame = ProfinetDcpCodec.BuildSetStationNameFrame(srcMac, plcMac, 0x2003, "pn-ioa01", permanent: false);
+        Assert.Equal(0x02, setNameFrame[26]);
+        Assert.Equal(0x02, setNameFrame[27]);
+        Assert.Equal(0x00, setNameFrame[31]); // Temporary qualifier
+
+        // 4. Set Response parser
+        var setResp = new List<byte>();
+        setResp.AddRange(srcMac);
+        setResp.AddRange(plcMac);
+        setResp.AddRange([0x88, 0x92, 0xFE, 0xFD, 0x04, 0x01, 0x00, 0x00, 0x20, 0x02, 0x00, 0x00, 0x00, 0x08]);
+        setResp.AddRange([0x05, 0x04, 0x00, 0x03, 0x01, 0x02, 0x00, 0x00]); // BlockError = 0x00 (OK)
+
+        Assert.True(ProfinetDcpCodec.TryParseSetResponseFrame(setResp.ToArray(), 0x2002, plcMac, out var setResult));
+        Assert.NotNull(setResult);
+        Assert.True(setResult!.Success);
+    }
 }
