@@ -30,7 +30,14 @@ public sealed class ProfinetDcpService
             foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
             {
                 if (nic.OperationalStatus != OperationalStatus.Up ||
-                    nic.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                    nic.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
+                    nic.NetworkInterfaceType == NetworkInterfaceType.Tunnel)
+                {
+                    continue;
+                }
+
+                // Exclude Windows NDIS lightweight filter drivers (WFP / QoS / Npcap / WiFi Filter / *-0000)
+                if (IsNdisFilterLayer(nic))
                 {
                     continue;
                 }
@@ -69,7 +76,66 @@ public sealed class ProfinetDcpService
             // Ignore enumeration errors
         }
 
-        return result;
+        // Prioritize physical/TAP/PLCSIM adapters ahead of VMware virtual NAT adapters
+        return result
+            .OrderBy(a => GetAdapterSortPriority(a))
+            .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static bool IsNdisFilterLayer(NetworkInterface nic)
+    {
+        if (!nic.Supports(NetworkInterfaceComponent.IPv4) && !nic.Supports(NetworkInterfaceComponent.IPv6))
+        {
+            return true;
+        }
+
+        string combined = $"{nic.Name} {nic.Description}";
+        if (combined.Contains("LightWeight Filter", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("Packet Scheduler", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("Npcap Packet Driver", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("WiFi Filter Driver", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("WFP Native MAC", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("WFP 802.3 MAC", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("Virtual Switch-0000", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Windows filter driver instances end with -0000, -0001, etc.
+        if (nic.Name.Length > 5 && nic.Name[^5] == '-' &&
+            char.IsDigit(nic.Name[^4]) && char.IsDigit(nic.Name[^3]) &&
+            char.IsDigit(nic.Name[^2]) && char.IsDigit(nic.Name[^1]))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static int GetAdapterSortPriority(NetworkAdapterOption adapter)
+    {
+        string text = $"{adapter.Name} {adapter.Description}";
+        if (text.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("PLCSIM", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        if (text.Contains("VMware", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase))
+        {
+            return 3;
+        }
+
+        if (text.Contains("Wi-Fi", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("WLAN", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("Wireless", StringComparison.OrdinalIgnoreCase))
+        {
+            return 2;
+        }
+
+        return 1; // Physical Ethernet
     }
 
     public async Task<(bool Ok, string? ErrorMessage)> ScanAccessibleDevicesAsync(
