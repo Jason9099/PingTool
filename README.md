@@ -70,7 +70,7 @@
 ## 快速开始
 
 ### 直接下载运行（推荐）
-1. 前往 [Releases](https://github.com/Jason9099/PingTool/releases) 页面下载最新版本的 `PingTool-v1.0.0-win-x64.zip` 或 `PingTool.exe`。
+1. 前往 [Releases](https://github.com/Jason9099/PingTool/releases) 页面下载最新版本的 `PingTool-v1.1.0-win-x64.zip` 或 `PingTool.exe`。
 2. 确保系统已安装 [.NET 10 Desktop Runtime (Windows x64)](https://dotnet.microsoft.com/download/dotnet/10.0)。
 3. 双击 `PingTool.exe` 即可运行。
 4. *(可选)* 如需启用底部状态栏的 **增强探测模式 (Npcap)**，安装 [Npcap](https://npcap.com/) 即可自动识别解锁。

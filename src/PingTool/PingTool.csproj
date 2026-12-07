@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyTitle>PingTool</AssemblyTitle>
     <Product>PingTool - 双栈 GUI Ping 与主机探测工具</Product>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
   </PropertyGroup>
 
 </Project>

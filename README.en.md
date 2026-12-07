@@ -70,7 +70,7 @@
 ## Getting Started
 
 ### Download Pre-built Binary (Recommended)
-1. Download `PingTool-v1.0.0-win-x64.zip` or `PingTool.exe` from the [Releases](https://github.com/Jason9099/PingTool/releases) page.
+1. Download `PingTool-v1.1.0-win-x64.zip` or `PingTool.exe` from the [Releases](https://github.com/Jason9099/PingTool/releases) page.
 2. Ensure [.NET 10 Desktop Runtime (Windows x64)](https://dotnet.microsoft.com/download/dotnet/10.0) is installed.
 3. Double-click `PingTool.exe` to launch.
 4. *(Optional)* Install [Npcap](https://npcap.com/) to automatically unlock **Enhanced Probe Mode (Npcap)** in the bottom status bar.
