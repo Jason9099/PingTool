@@ -40,6 +40,12 @@
   - **Enhanced Probe Mode (Npcap)**: Dynamically loads `wpcap.dll` via .NET `NativeLibrary` (zero external packages, graceful fallback when unavailable). Unlocks Layer-2 raw frame sniffing for **ARP broadcast/gratuitous ARP, DHCP hostname & vendor class, LLDP neighbor announcements, Cisco/H3C CDP, PROFINET DCP industrial device discovery, and TCP SYN Window+TTL OS fingerprinting**.
 - **Interactive Workflow**: Live host table, collapsible real-time packet feed, instant search/filtering, sorting, double-click row to Ping, context menu (Ping / Inspect / Deep Probe / Add to Favorites / Copy IP or MAC), and UTF-8 CSV export.
 
+### 4. PROFINET Online Access (TIA Portal Style)
+- **Cross-Subnet Layer-2 Discovery (Update Accessible Devices)**: Built on IEC 61158-6-10 PROFINET DCP (`0x8892`), supporting physical NICs and virtual L2 adapters such as `TAP-Windows Adapter V9` (with Windows NDIS filter driver noise filtered out) — discovers devices across different IP subnets in the same L2 domain.
+- **Rich Industrial Metadata**: Automatically classifies device roles (**PLC Controller / HMI Panel / IO-Device / Industrial Switch**) and displays NameOfStation, IP / Subnet Mask / Default Gateway, IP status, MAC, Device Type, and VendorID / DeviceID.
+- **💡 Flash LED Identification**: Sends DCP `Set Signal` to blink the physical device's panel LEDs for on-site cabinet identification.
+- **⚙ Online IP & Station Name Assignment**: Assigns IPv4 address, subnet mask, gateway, and PROFINET station name via DCP `Set IP` / `Set NameOfStation` with **Permanent (retentive)** or **Temporary** write options and live device confirmation feedback.
+
 ---
 
 ## Supported Protocols Matrix
@@ -76,7 +82,7 @@
 git clone https://github.com/Jason9099/PingTool.git
 cd PingTool
 
-# Run unit tests (38 tests covering packet codecs, range parsing, dual-stack ping, stats & storage)
+# Run unit tests (39 tests covering packet codecs, range parsing, dual-stack ping, stats & storage)
 dotnet test PingTool.sln
 
 # Run in debug mode

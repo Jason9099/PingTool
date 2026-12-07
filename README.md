@@ -40,6 +40,12 @@
   - **增强探测模式 (Npcap)**：通过 .NET `NativeLibrary` 动态加载系统 `wpcap.dll`（不引入任何外部包，未安装或无权限时平滑降级）。额外解锁二层原始帧监听，支持 **ARP 广播/免费 ARP、DHCP 主机名与厂商类、LLDP 邻居通告、CDP 思科/华三发现协议、PROFINET DCP 工业设备发现、TCP SYN Window+TTL 组合指纹**。
 - **交互与联动**：实时在线主机列表、可折叠「实时网络报文解析流」、关键字过滤、列排序、双击数据行立即 Ping、右键查看详情 / 深度探测 / 加入收藏夹 / 复制 IP/MAC，以及 UTF-8 CSV 导出。
 
+### 4. PROFINET 在线访问（西门子博途风格）
+- **跨网段二层直扫（更新可访问的设备）**：基于 IEC 61158-6-10 PROFINET DCP 协议（EtherType `0x8892`），支持物理网卡及 `TAP-Windows Adapter V9` 等虚拟二层网卡（自动过滤 Windows NDIS 过滤驱动噪点），无需同网段 IP 即可扫出同一二层网络中的所有西门子/PROFINET 设备。
+- **完整工控信息解析**：自动分类设备角色（**PLC 控制器 / HMI 触摸屏 / IO 从站 / 工业交换机**），展示站名（NameOfStation）、IP / 子网掩码 / 默认网关、IP 状态、MAC、设备型号/系列及 VendorID / DeviceID。
+- **💡 闪烁 LED 定位**：向目标设备发送 DCP `Set Signal` 指令，触发面板指示灯闪烁，便于现场机柜定位物理设备。
+- **⚙ 在线分配 IP / 修改站名**：通过 DCP `Set IP` / `Set NameOfStation` 在线配置设备 IP、子网掩码、默认网关与站名，支持**永久写入（掉电保持）**与**临时写入**，并实时反馈设备应答结果。
+
 ---
 
 ## 支持的协议与信息提取一览
@@ -76,7 +82,7 @@
 git clone https://github.com/Jason9099/PingTool.git
 cd PingTool
 
-# 运行单元测试（38 项核心逻辑与协议报文解析测试）
+# 运行单元测试（39 项核心逻辑与协议报文解析测试）
 dotnet test PingTool.sln
 
 # 启动调试运行
